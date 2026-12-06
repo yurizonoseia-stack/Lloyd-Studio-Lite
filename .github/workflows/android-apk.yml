@@ -357,7 +357,6 @@ jobs:
           written = set()
 
           with zipfile.ZipFile(arm64_apk, "r") as zarm, \
-               zipfile.ZipFile(x64_apk, "r") as zx64, \
                zipfile.ZipFile(dst, "w") as zout:
 
               # Copy everything from arm64 APK except classes.dex and old signatures
@@ -375,15 +374,7 @@ jobs:
                   zout.writestr(zi, data)
                   written.add(n)
 
-              # Merge x86_64 native libraries from x64 APK
-              for item in zx64.infolist():
-                  n = item.filename
-                  if not n.startswith("lib/x86_64/") or n in written:
-                      continue
-                  zi = zipfile.ZipInfo(n)
-                  zi.compress_type = zipfile.ZIP_STORED
-                  zout.writestr(zi, zx64.read(n))
-                  written.add(n)
+
 
               # Bundle Discord Social SDK native libraries (uncompressed for 4KB alignment)
               import pathlib
