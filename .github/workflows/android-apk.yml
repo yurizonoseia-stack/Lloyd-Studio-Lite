@@ -443,18 +443,10 @@ jobs:
           AAPT2="$ANDROID_HOME/build-tools/33.0.2/aapt2"
           MANIFEST_DUMP=$("$AAPT2" dump xmltree "dist/Lloyd-Studio-Lite-v${{ steps.pack.outputs.version }}-arm64-release.apk" --file AndroidManifest.xml)
           for needle in \
-            
-            
-            
-            
-            
             "com.lloyd.studiolite.LloydDocumentsProvider" \
             "com.lloyd.studiolite.documents" \
             "android.permission.MANAGE_DOCUMENTS" \
-            "android.content.action.DOCUMENTS_PROVIDER" \
-            
-            
-            ; do
+            "android.content.action.DOCUMENTS_PROVIDER"; do
             grep -q "$needle" <<< "$MANIFEST_DUMP" || { echo "ERROR: missing $needle in AndroidManifest.xml"; exit 1; }
           done
           echo "VERIFIED AndroidManifest.xml Discord OAuth2, queries, and SAF DocumentsProvider entries" 
