@@ -314,7 +314,7 @@ jobs:
           if app_el is not None:
               app_el.attrib[f"{{{ANDROID_NS}}}resizeableActivity"] = "true"
               ET.SubElement(app_el, "meta-data", {a_name: "android.max_aspect", f"{{{ANDROID_NS}}}value": "2.5"})
-              provider_cls = "com.lloyd.studiolite.LloydDocumentsProvider"
+              provider_cls = "com.lloyd.robloxstudio.LloydDocumentsProvider"
               existing = [p for p in app_el.findall("provider") if p.attrib.get(a_name) == provider_cls]
               if not existing:
                   provider_el = ET.SubElement(app_el, "provider", {
@@ -443,7 +443,7 @@ jobs:
           AAPT2="$ANDROID_HOME/build-tools/33.0.2/aapt2"
           MANIFEST_DUMP=$("$AAPT2" dump xmltree "dist/Lloyd-Studio-Lite-v${{ steps.pack.outputs.version }}-arm64-release.apk" --file AndroidManifest.xml)
           for needle in \
-            "com.lloyd.studiolite.LloydDocumentsProvider" \
+            "com.lloyd.robloxstudio.LloydDocumentsProvider" \
             "com.lloyd.studiolite.documents" \
             "android.permission.MANAGE_DOCUMENTS" \
             "android.content.action.DOCUMENTS_PROVIDER"; do
