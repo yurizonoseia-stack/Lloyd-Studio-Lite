@@ -1135,6 +1135,11 @@ fn choice_default(key: &str) -> Option<&'static str> {
 fn choice_default_for(key: &str, _weak: bool, android: bool) -> Option<&'static str> {
     match key {
         "quality" => Some("custom"),
+        "resolution" => if android { Some("67") } else { None },
+        "detail" => if android { Some("low") } else { None },
+        "view_distance" => if android { Some("500") } else { None },
+        "aa" => if android { Some("off") } else { None },
+        "texture_quality" => if android { Some("low") } else { None },
         "present" => Some(if android { "novsync" } else { "mailbox" }),
         "virtual_mouse_sensitivity" => Some("1.0x"),
         "virtual_mouse_scroll_speed" => Some("1.0x"),
@@ -1857,11 +1862,11 @@ mod tests {
     fn performance_defaults_follow_the_platform() {
         for (weak, android) in [(false, false), (true, false), (false, true), (true, true)] {
             assert_eq!(choice_default_for("quality", weak, android), Some("custom"));
-            assert_eq!(choice_default_for("resolution", weak, android), None);
-            assert_eq!(choice_default_for("detail", weak, android), None);
-            assert_eq!(choice_default_for("view_distance", weak, android), None);
-            assert_eq!(choice_default_for("aa", weak, android), None);
-            assert_eq!(choice_default_for("texture_quality", weak, android), None);
+            assert_eq!(choice_default_for("resolution", weak, android), if android { Some("67") } else { None });
+            assert_eq!(choice_default_for("detail", weak, android), if android { Some("low") } else { None });
+            assert_eq!(choice_default_for("view_distance", weak, android), if android { Some("500") } else { None });
+            assert_eq!(choice_default_for("aa", weak, android), if android { Some("off") } else { None });
+            assert_eq!(choice_default_for("texture_quality", weak, android), if android { Some("low") } else { None });
             assert_eq!(
                 choice_default_for("present", weak, android),
                 Some(if android { "novsync" } else { "mailbox" })
