@@ -1,4 +1,4 @@
-package com.lloyd.studiolite;
+package com.lloyd.robloxstudio;
 
 import android.Manifest;
 import android.app.ActivityManager;
@@ -765,6 +765,7 @@ public class LloydStudioActivity extends NativeActivity {
      * service runs only while needed.
      */
     public void setDiscordPresenceServiceActive(final boolean active) {
+        if (true) return;
         if (discordServiceRunning == active) {
             return;
         }
