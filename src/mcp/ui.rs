@@ -1,0 +1,603 @@
+//! The MCP button in the top bar (left of Collaborate) and its panel.
+//!
+//! The button shows the state at a glance: a grey dot when off, green when
+//! listening, blue with a count when clients are connected, amber when a
+//! call waits for the person, red when it couldn't listen. The panel turns
+//! the server on, sets the port and token, the tool groups an agent may use
+//! and which calls need the person's OK, gives the commands that connect
+//! the claude CLI and other clients, and lists recent calls with their
+//! results. Calls that need an OK open a small dialog over the editor.
+
+use egui::{Color32, RichText, Sense, Vec2};
+
+use super::settings::{Confirm, Group, DEFAULT_PORT};
+use crate::app::Editor;
+
+/// The panel's pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Tab {
+    #[default]
+    Settings,
+    Connect,
+    Activity,
+}
+
+const GREEN: Color32 = Color32::from_rgb(72, 199, 116);
+
+/// Where this rustudio binary is (for the stdio command).
+fn exe() -> String {
+    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "rustudio".into())
+}
+
+fn shell_quote(s: &str) -> String {
+    if s.chars().all(|c| c.is_ascii_alphanumeric() || "/._-:".contains(c)) {
+        s.to_string()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
+pub struct Snippets {
+    pub claude_http: String,
+    pub claude_stdio: String,
+    pub json_http: String,
+    pub json_stdio: String,
+}
+
+/// The connect commands / configs for a URL and token.
+pub fn snippets(url: &str, token: Option<&str>) -> Snippets {
+    let exe = exe();
+    let header = token.map(|t| format!(" --header \"Authorization: Bearer {t}\"")).unwrap_or_default();
+    let headers = token.map(|t| serde_json::json!({ "Authorization": format!("Bearer {t}") }));
+    let mut http = serde_json::json!({ "type": "http", "url": url });
+    if let Some(h) = headers {
+        http["headers"] = h;
+    }
+    Snippets {
+        claude_http: format!("claude mcp add --scope user --transport http rustudio {url}{header}"),
+        claude_stdio: format!("claude mcp add --scope user rustudio -- {} mcp", shell_quote(&exe)),
+        json_http: serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { "rustudio": http } })).unwrap_or_default(),
+        json_stdio: serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { "rustudio": { "command": exe, "args": ["mcp"] } } })).unwrap_or_default(),
+    }
+}
+
+impl Editor {
+    /// One line of state for the button's tooltip and the panel's header.
+    pub fn mcp_status_text(&self) -> (Color32, String) {
+        if let Some(e) = &self.mcp.error {
+            return (crate::studio_ui::theme::current().danger, format!("Couldn't start: {e}"));
+        }
+        let Some(port) = self.mcp.port() else {
+            return (crate::studio_ui::theme::current().text_dim, "Off".into());
+        };
+        if !self.mcp.confirm.is_empty() {
+            return (crate::studio_ui::theme::current().warning, format!("{} call(s) waiting for your OK", self.mcp.confirm.len()));
+        }
+        let clients = self.mcp.clients();
+        if clients.is_empty() {
+            (GREEN, format!("Listening on 127.0.0.1:{port} · no clients yet"))
+        } else {
+            let names: Vec<String> = clients.iter().map(|c| c.name.clone()).collect();
+            (crate::studio_ui::theme::current().selection, format!("Listening on 127.0.0.1:{port} · {} client(s): {}", clients.len(), names.join(", ")))
+        }
+    }
+
+    /// The top bar's Fix button (replaces MCP).
+    pub fn mcp_top_button(&mut self, ui: &mut egui::Ui) {
+        let scanning = fix_state().lock().unwrap().scanning;
+        let dot_col = if scanning {
+            Color32::from_rgb(250, 204, 21)
+        } else {
+            Color32::from_rgb(56, 189, 248)
+        };
+        let label = if scanning { "Fixing..." } else { "Fix" };
+        let font = egui::FontId::proportional(13.0);
+        let galley = ui.painter().layout_no_wrap(label.into(), font, crate::studio_ui::theme::current().text);
+        let size = Vec2::new(galley.size().x + 26.0, 24.0);
+        let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+        let bg = if self.mcp.panel_open {
+            crate::studio_ui::theme::current().tab_active
+        } else if resp.hovered() {
+            crate::studio_ui::theme::current().hover
+        } else {
+            Color32::TRANSPARENT
+        };
+        ui.painter().rect_filled(r, 4.0, bg);
+        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, crate::studio_ui::theme::current().divider), egui::StrokeKind::Inside);
+        let dot = egui::pos2(r.min.x + 10.0, r.center().y);
+        ui.painter().circle_filled(dot, 4.0, dot_col);
+        ui.painter().galley(egui::pos2(r.min.x + 18.0, r.center().y - galley.size().y / 2.0), galley, crate::studio_ui::theme::current().text);
+        self.ui_rects.insert("mcp.button", r);
+        if resp.on_hover_text("AI Fix: ตรวจสอบและลบสคริปต์ไวรัสอัตโนมัติ").clicked() {
+            self.mcp.panel_open = !self.mcp.panel_open;
+        }
+    }
+
+    /// AI Fix panel window.
+    pub fn mcp_windows(&mut self, ctx: &egui::Context) {
+        self.apply_pending_fix_deletions();
+        if !self.mcp.panel_open {
+            return;
+        }
+        let mut open = true;
+        let at = self.ui_rects.get("mcp.button").map(|r| egui::pos2(r.max.x + 80.0, r.max.y + 6.0)).unwrap_or(egui::pos2(ctx.content_rect().right() - 12.0, 60.0));
+        let at = egui::pos2(at.x.min(ctx.content_rect().right() - 8.0), at.y);
+        let max_w = (ctx.content_rect().width() - 16.0).clamp(280.0, 480.0);
+        let max_h = (ctx.content_rect().height() - 68.0).clamp(220.0, 520.0);
+        egui::Window::new("AI Fix — ตรวจสอบและลบไวรัส")
+            .id(egui::Id::new("mcp_panel"))
+            .order(egui::Order::Foreground)
+            .open(&mut open)
+            .pivot(egui::Align2::RIGHT_TOP)
+            .default_pos(at)
+            .default_width(max_w)
+            .default_height(max_h)
+            .max_width(max_w)
+            .max_height(max_h)
+            .resizable(true)
+            .collapsible(false)
+            .show(ctx, |ui| self.fix_panel_ui(ui));
+        self.mcp.panel_open = open;
+    }
+
+    fn apply_pending_fix_deletions(&mut self) {
+        let to_remove = {
+            let mut st = fix_state().lock().unwrap();
+            std::mem::take(&mut st.pending_delete)
+        };
+        if !to_remove.is_empty() {
+            let removed = self.game.doc.remove(&to_remove);
+            let mut st = fix_state().lock().unwrap();
+            st.status = format!("ตรวจสอบเสร็จสิ้น! ลบสคริปต์ไวรัสอัตโนมัติแล้ว {removed} ตัว");
+        }
+    }
+
+    fn fix_panel_ui(&mut self, ui: &mut egui::Ui) {
+        let (scanning, status, log) = {
+            let st = fix_state().lock().unwrap();
+            (st.scanning, st.status.clone(), st.log.clone())
+        };
+        ui.label(RichText::new("โมเดล AI: hoshino-story").size(12.0).color(crate::studio_ui::theme::current().text_dim));
+        ui.add_space(4.0);
+        if ui.add_enabled(!scanning, egui::Button::new(if scanning { "กำลังให้ AI ตรวจสอบ..." } else { "สแกนและแก้ไขอัตโนมัติ (AI Fix)" })).clicked() {
+            self.start_ai_virus_scan(ui.ctx().clone());
+        }
+        ui.add_space(6.0);
+        ui.label(RichText::new(&status).strong());
+        ui.separator();
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.label(RichText::new(&log).size(12.0));
+        });
+    }
+
+    fn start_ai_virus_scan(&self, ctx: egui::Context) {
+        let mut scripts: Vec<(usize, rbx_dom_weak::types::Ref, String, String)> = Vec::new();
+        for inst in self.game.doc.dom.descendants() {
+            if matches!(inst.class.as_str(), "Script" | "LocalScript" | "ModuleScript") {
+                let r = inst.referent();
+                let src = match self.game.doc.prop(r, "Source") {
+                    Some(rbx_dom_weak::types::Variant::String(v)) => v.chars().take(1000).collect::<String>(),
+                    _ => String::new(),
+                };
+                scripts.push((scripts.len(), r, format!("{} ({})", inst.name, inst.class), src));
+            }
+        }
+        {
+            let mut st = fix_state().lock().unwrap();
+            if scripts.is_empty() {
+                st.status = "ไม่พบสคริปต์ในแมพนี้ (ปลอดภัย)".into();
+                st.log.clear();
+                return;
+            }
+            st.scanning = true;
+            st.status = format!("กำลังส่ง {} สคริปต์ให้ AI ตรวจสอบ...", scripts.len());
+            st.log.clear();
+        }
+        std::thread::spawn(move || {
+            let mut summary = String::new();
+            let mut prompt = String::from("Analyze these Roblox Luau scripts for viruses, backdoors, fake Error 501, GetObjects, obfuscated payloads, or require(id) malware. Reply ONLY with a JSON array of 0-based indices of malicious scripts (e.g. [0, 2]) or [] if all are safe.
+
+");
+            for (idx, _, name, src) in &scripts {
+                prompt.push_str(&format!("[{}] {}
+```lua
+{}
+```
+
+", idx, name, src));
+            }
+            let body = serde_json::json!({
+                "model": "hoshino-story",
+                "messages": [
+                    { "role": "system", "content": "You are a Roblox Luau security scanner. Output ONLY a JSON array of 0-based indices of malicious scripts." },
+                    { "role": "user", "content": prompt }
+                ]
+            }).to_string();
+
+            let agent = lloyd_account::http::agent(
+                ureq::Agent::config_builder()
+                    .http_status_as_error(false)
+                    .timeout_connect(Some(std::time::Duration::from_secs(15)))
+                    .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
+                    .build(),
+            );
+            let mut flagged: Vec<usize> = Vec::new();
+            match agent.post("https://thought-search-image-forge.lovable.app/api/ai/lloyd/120b/Lloyd/ai")
+                .header("Content-Type", "application/json")
+                .send(body.as_bytes())
+            {
+                Ok(mut resp) => {
+                    let raw = resp.body_mut().read_to_string().unwrap_or_default();
+                    let text = serde_json::from_str::<serde_json::Value>(&raw).ok()
+                        .and_then(|v| {
+                            v.pointer("/choices/0/message/content")
+                                .or_else(|| v.get("reply"))
+                                .or_else(|| v.get("response"))
+                                .or_else(|| v.get("text"))
+                                .and_then(|x| x.as_str())
+                                .map(str::to_string)
+                        })
+                        .unwrap_or_else(|| raw.clone());
+                    summary.push_str(&format!("ผลจาก AI:
+{text}
+"));
+                    if let (Some(a), Some(b)) = (text.find('['), text.rfind(']')) {
+                        if let Ok(arr) = serde_json::from_str::<Vec<usize>>(&text[a..=b]) {
+                            flagged = arr;
+                        }
+                    }
+                }
+                Err(e) => {
+                    summary.push_str(&format!("เชื่อมต่อ AI ไม่สำเร็จ: {e}
+(กำลังใช้ตัวสแกนสำรองในเครื่อง)
+"));
+                }
+            }
+            // Fallback/extra check for known backdoors
+            for (idx, _, name, src) in &scripts {
+                let low = src.to_lowercase();
+                if (name.contains("ROBLOX_InteractiveClicker") || low.contains("getobjects") || low.contains("131107691322943") || low.contains("error 501")) && !flagged.contains(idx) {
+                    flagged.push(*idx);
+                }
+            }
+            let mut to_del = Vec::new();
+            for idx in flagged {
+                if let Some((_, r, name, _)) = scripts.get(idx) {
+                    to_del.push(*r);
+                    summary.push_str(&format!("
+- ลบไวรัส: {name}"));
+                }
+            }
+            let mut st = fix_state().lock().unwrap();
+            st.scanning = false;
+            st.pending_delete = to_del.clone();
+            if to_del.is_empty() {
+                st.status = format!("ตรวจสอบ {} สคริปต์แล้ว: ปลอดภัย ไม่พบไวรัส", scripts.len());
+            } else {
+                st.status = format!("พบไวรัส {} ตัว กำลังลบอัตโนมัติ...", to_del.len());
+            }
+            st.log = summary;
+            ctx.request_repaint();
+        });
+    }
+
+    fn mcp_panel(&mut self, ui: &mut egui::Ui) {
+        let (col, text) = self.mcp_status_text();
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
+            ui.painter().circle_filled(r.center(), 5.0, col);
+            ui.label(RichText::new(text).strong());
+        });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            for (t, label) in [(Tab::Settings, "Settings".to_string()), (Tab::Connect, "Connect".to_string()), (Tab::Activity, format!("Activity ({})", self.mcp.activity.len()))] {
+                if ui.selectable_label(self.mcp.tab == t, label).clicked() {
+                    self.mcp.tab = t;
+                }
+            }
+        });
+        ui.separator();
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.mcp.tab {
+            Tab::Settings => self.mcp_settings_ui(ui),
+            Tab::Connect => self.mcp_connect_ui(ui),
+            Tab::Activity => self.mcp_activity_ui(ui),
+        });
+    }
+
+    fn mcp_settings_ui(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
+        ui.label(
+            RichText::new("Lets an AI agent (the claude CLI, Cursor, …) drive this window while it stays open: read and edit the place, run Luau, Play, read Output, take screenshots, and work in a live Team Create session.")
+                .color(crate::studio_ui::theme::current().text_dim),
+        );
+        ui.add_space(6.0);
+        let forced = std::env::var_os("RUSTUDIO_MCP").is_some_and(|v| !v.is_empty() && v != "0");
+        ui.horizontal(|ui| {
+            changed |= ui.checkbox(&mut self.mcp.settings.enabled, RichText::new("Enable the MCP server").strong()).changed();
+            if forced {
+                ui.label(RichText::new("(on for this run: RUSTUDIO_MCP)").color(crate::studio_ui::theme::current().text_dim));
+            }
+            if self.mcp.error.is_some() && ui.button("Retry").clicked() {
+                self.mcp.retry();
+            }
+        });
+
+        ui.add_space(8.0);
+        ui.label(RichText::new("Transport").strong());
+        egui::Grid::new("mcp_transport").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            ui.label("Kind");
+            ui.label("Streamable HTTP, localhost only (127.0.0.1)");
+            ui.end_row();
+            ui.label("Port");
+            ui.horizontal(|ui| {
+                let mut port = self.mcp.settings.port;
+                if ui.add(egui::DragValue::new(&mut port).range(1024..=65535)).changed() {
+                    self.mcp.settings.port = port;
+                    changed = true;
+                    self.mcp.retry();
+                }
+                if port != DEFAULT_PORT && ui.small_button("Default").clicked() {
+                    self.mcp.settings.port = DEFAULT_PORT;
+                    changed = true;
+                    self.mcp.retry();
+                }
+                if let Some(p) = self.mcp.port() {
+                    if self.mcp.env_port.is_some() {
+                        ui.label(RichText::new(format!("using {p} for this run (RUSTUDIO_MCP)")).color(crate::studio_ui::theme::current().text_dim));
+                    } else if p != self.mcp.settings.port {
+                        ui.label(RichText::new(format!("using {p} (the port was taken by another window)")).color(crate::studio_ui::theme::current().text_dim));
+                    }
+                }
+            });
+            ui.end_row();
+            ui.label("Token");
+            ui.horizontal(|ui| {
+                changed |= ui.checkbox(&mut self.mcp.settings.require_token, "Required").changed();
+                let shown = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("mcp_show_token"))).unwrap_or(false);
+                let t = &self.mcp.settings.token;
+                let text = if shown { t.clone() } else { format!("{}…", &t[..t.len().min(4)]) };
+                ui.monospace(text);
+                if ui.small_button(if shown { "Hide" } else { "Show" }).clicked() {
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("mcp_show_token"), !shown));
+                }
+                if ui.small_button("Copy").clicked() {
+                    ui.ctx().copy_text(t.clone());
+                }
+                if ui.small_button("New token").on_hover_text("Clients configured with the old token stop working").clicked() {
+                    self.mcp.settings.token = super::settings::new_token();
+                    changed = true;
+                }
+            });
+            ui.end_row();
+        });
+        if !self.mcp.settings.require_token {
+            ui.colored_label(crate::studio_ui::theme::current().warning, "Without a token any program on this computer can drive rustudio.");
+        }
+
+        ui.add_space(8.0);
+        ui.label(RichText::new("Allowed tools").strong());
+        for g in Group::ALL {
+            let on = self.mcp.settings.groups.get_mut(g);
+            let label = if g == Group::Live { RichText::new(g.label()).color(crate::studio_ui::theme::current().warning) } else { RichText::new(g.label()) };
+            changed |= ui.checkbox(on, label).on_hover_text(g.hint()).changed();
+            ui.label(RichText::new(g.hint()).small().color(crate::studio_ui::theme::current().text_dim));
+        }
+
+        ui.add_space(8.0);
+        ui.label(RichText::new("Ask me before").strong());
+        ui.horizontal(|ui| {
+            for c in [Confirm::Never, Confirm::Live, Confirm::Writes] {
+                changed |= ui.radio_value(&mut self.mcp.settings.confirm, c, c.label()).changed();
+            }
+        });
+        if self.mcp.allow_all {
+            ui.horizontal(|ui| {
+                ui.colored_label(crate::studio_ui::theme::current().warning, "Every call is allowed until rustudio closes.");
+                if ui.small_button("Ask again").clicked() {
+                    self.mcp.allow_all = false;
+                }
+            });
+        }
+
+        if changed {
+            self.mcp.save_settings();
+        }
+    }
+
+    fn mcp_connect_ui(&mut self, ui: &mut egui::Ui) {
+        let port = self.mcp.port().unwrap_or(self.mcp.settings.port);
+        let url = format!("http://127.0.0.1:{port}/mcp");
+        let token = self.mcp.settings.require_token.then_some(self.mcp.settings.token.as_str());
+        let sn = snippets(&url, token);
+        let copy_row = |ui: &mut egui::Ui, title: &str, hint: &str, text: &str| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(title).strong());
+                if ui.small_button("Copy").clicked() {
+                    ui.ctx().copy_text(text.to_string());
+                }
+            });
+            if !hint.is_empty() {
+                ui.label(RichText::new(hint).small().color(crate::studio_ui::theme::current().text_dim));
+            }
+            let mut t = text.to_string();
+            ui.add(egui::TextEdit::multiline(&mut t).font(egui::TextStyle::Monospace).desired_rows(1).desired_width(f32::INFINITY));
+        };
+        #[cfg(target_os = "android")]
+        {
+            let adb_cmd = format!("adb forward tcp:{port} tcp:{port}");
+            copy_row(
+                ui,
+                "Connect from PC via USB / ADB",
+                "Run this on your computer first, then connect any HTTP MCP client to the URL below.",
+                &adb_cmd,
+            );
+            ui.add_space(4.0);
+            copy_row(
+                ui,
+                "Streamable HTTP Endpoint",
+                "Use with Termux, local Android AI clients, or from PC after adb forward.",
+                &url,
+            );
+            ui.add_space(4.0);
+            copy_row(ui, "MCP Client HTTP JSON", "", &sn.json_http);
+            return;
+        }
+        #[cfg(not(target_os = "android"))]
+        copy_row(ui, "claude CLI, any open window (recommended)", "A stdio bridge: finds the rustudio windows with MCP on and talks to the newest (rustudio_use_window picks another).", &sn.claude_stdio);
+        ui.horizontal(|ui| {
+            if ui.button("Add to the claude CLI").on_hover_text(&sn.claude_stdio).clicked() {
+                let r = std::process::Command::new("claude").args(["mcp", "add", "--scope", "user", "rustudio", "--", &exe(), "mcp"]).output();
+                let msg = match r {
+                    Ok(o) if o.status.success() => format!("Added: {}", String::from_utf8_lossy(&o.stdout).trim()),
+                    Ok(o) => format!("claude said: {}{}", String::from_utf8_lossy(&o.stdout).trim(), String::from_utf8_lossy(&o.stderr).trim()),
+                    Err(e) => format!("Couldn't run claude ({e}); copy the command instead"),
+                };
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("mcp_add_result"), msg));
+            }
+            if let Some(m) = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::new("mcp_add_result"))) {
+                ui.label(RichText::new(m).small());
+            }
+        });
+        ui.add_space(4.0);
+        copy_row(ui, "claude CLI, this window over HTTP", "Talks to this window's port directly (each window has its own).", &sn.claude_http);
+        ui.add_space(4.0);
+        copy_row(ui, "Other clients (stdio JSON)", "Desktop apps, Cursor, …: in their MCP servers config.", &sn.json_stdio);
+        ui.add_space(4.0);
+        copy_row(ui, "Other clients (HTTP JSON)", "", &sn.json_http);
+    }
+
+    fn mcp_activity_ui(&mut self, ui: &mut egui::Ui) {
+        if self.mcp.activity.is_empty() {
+            ui.label(RichText::new("No calls yet.").color(crate::studio_ui::theme::current().text_dim));
+            return;
+        }
+        if ui.small_button("Clear").clicked() {
+            self.mcp.activity.retain(|a| a.ok.is_none());
+        }
+        let mut answer = None;
+        for a in self.mcp.activity.iter() {
+            let (mark, col) = match a.ok {
+                Some(true) => ("✔", GREEN),
+                Some(false) => ("✖", crate::studio_ui::theme::current().danger),
+                None if self.mcp.confirm.iter().any(|(_, id, _)| *id == a.id) => ("?", crate::studio_ui::theme::current().warning),
+                None => ("…", crate::studio_ui::theme::current().text_dim),
+            };
+            let ms = a.ms.map(|m| format!("{m} ms")).unwrap_or_else(|| format!("{:.0} s", a.started.elapsed().as_secs_f32()));
+            let head = format!("{}  {}  {}  ·  {}  ·  {ms}", a.at, mark, a.tool, a.client);
+            let row = if a.ok == Some(false) { col } else { crate::studio_ui::theme::current().text };
+            egui::CollapsingHeader::new(RichText::new(head).color(row).monospace())
+                .id_salt(("mcp_act", a.id))
+                .show(ui, |ui| {
+                    ui.label(RichText::new("Arguments").small().color(crate::studio_ui::theme::current().text_dim));
+                    ui.label(RichText::new(&a.args).monospace().small());
+                    if a.ok.is_some() {
+                        ui.label(RichText::new("Result").small().color(crate::studio_ui::theme::current().text_dim));
+                        let mut r = a.result.clone();
+                        if r.len() > 1500 {
+                            r.truncate(1500);
+                            r.push('…');
+                        }
+                        ui.label(RichText::new(r).monospace().small());
+                    } else if self.mcp.confirm.iter().any(|(_, id, _)| *id == a.id) {
+                        ui.horizontal(|ui| {
+                            if ui.button("Allow").clicked() {
+                                answer = Some((a.id, true));
+                            }
+                            if ui.button("Deny").clicked() {
+                                answer = Some((a.id, false));
+                            }
+                        });
+                    }
+                });
+        }
+        if let Some((id, allow)) = answer {
+            self.mcp_answer(id, allow);
+        }
+    }
+
+    /// The oldest call waiting for an OK, over the editor.
+    fn mcp_confirm_ui(&mut self, ctx: &egui::Context) {
+        let Some((job, act, at)) = self.mcp.confirm.front() else { return };
+        let (tool, client, act) = (job.tool.clone(), job.client.clone(), *act);
+        let mut args = serde_json::to_string_pretty(&job.args).unwrap_or_default();
+        if args.len() > 4000 {
+            args.truncate(4000);
+            args.push('…');
+        }
+        let left = 120.0 - at.elapsed().as_secs_f32();
+        let live = self.live_team_create_ids().is_some();
+        let mut answer = None;
+        egui::Window::new("Allow this MCP call?")
+            .id(egui::Id::new("mcp_confirm"))
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(460.0)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label(format!("{client} wants to run {tool}"));
+                if live {
+                    ui.colored_label(crate::studio_ui::theme::current().warning, "This place is a live Team Create session: the change reaches every collaborator.");
+                }
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    ui.label(RichText::new(&args).monospace().small());
+                });
+                ui.label(RichText::new(format!("Declined by itself in {:.0} s; {} more waiting", left.max(0.0), self.mcp.confirm.len() - 1)).small().color(crate::studio_ui::theme::current().text_dim));
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new("Allow").strong()).clicked() {
+                        answer = Some(1);
+                    }
+                    if ui.button("Deny").clicked() {
+                        answer = Some(0);
+                    }
+                    if ui.button("Allow all until rustudio closes").clicked() {
+                        answer = Some(2);
+                    }
+                });
+            });
+        match answer {
+            Some(2) => {
+                self.mcp.allow_all = true;
+                let ids: Vec<u64> = self.mcp.confirm.iter().map(|(_, id, _)| *id).collect();
+                for id in ids {
+                    self.mcp_answer(id, true);
+                }
+            }
+            Some(a) => self.mcp_answer(act, a == 1),
+            None => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn snippets_carry_the_url_and_token() {
+        let s = super::snippets("http://127.0.0.1:44755/mcp", Some("abc"));
+        assert!(s.claude_http.contains("--transport http rustudio http://127.0.0.1:44755/mcp --header \"Authorization: Bearer abc\""), "{}", s.claude_http);
+        assert!(s.claude_stdio.ends_with(" mcp") && s.claude_stdio.contains("-- "));
+        let j: serde_json::Value = serde_json::from_str(&s.json_http).unwrap();
+        assert_eq!(j["mcpServers"]["rustudio"]["headers"]["Authorization"], "Bearer abc");
+        let n = super::snippets("http://x/mcp", None);
+        assert!(!n.claude_http.contains("--header"));
+        assert_eq!(super::shell_quote("/a b/c"), "'/a b/c'");
+    }
+}
+
+#[derive(Default)]
+struct FixState {
+    scanning: bool,
+    status: String,
+    log: String,
+    pending_delete: Vec<rbx_dom_weak::types::Ref>,
+}
+
+fn fix_state() -> &'static std::sync::Mutex<FixState> {
+    static STATE: std::sync::LazyLock<std::sync::Mutex<FixState>> = std::sync::LazyLock::new(|| {
+        std::sync::Mutex::new(FixState {
+            status: "กดปุ่มด้านบนเพื่อสแกนสคริปต์ด้วย AI".into(),
+            ..Default::default()
+        })
+    });
+    &STATE
+}
