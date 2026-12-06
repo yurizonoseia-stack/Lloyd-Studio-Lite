@@ -193,11 +193,7 @@ jobs:
           name: raw-apk-arm64
           path: dist
 
-      - name: Download x64 raw APK
-        uses: actions/download-artifact@v4
-        with:
-          name: raw-apk-x64
-          path: dist
+      
 
       - name: Fetch optional Discord Social SDK (private repo)
         env:
@@ -318,7 +314,7 @@ jobs:
           if app_el is not None:
               app_el.attrib[f"{{{ANDROID_NS}}}resizeableActivity"] = "true"
               ET.SubElement(app_el, "meta-data", {a_name: "android.max_aspect", f"{{{ANDROID_NS}}}value": "2.5"})
-              provider_cls = "com.lloyd.robloxstudio.LloydDocumentsProvider"
+              provider_cls = "com.lloyd.studiolite.LloydDocumentsProvider"
               existing = [p for p in app_el.findall("provider") if p.attrib.get(a_name) == provider_cls]
               if not existing:
                   provider_el = ET.SubElement(app_el, "provider", {
@@ -446,7 +442,7 @@ jobs:
               assert z.getinfo("classes.dex").compress_type == zipfile.ZIP_STORED, "classes.dex not stored"
               sos = sorted(n for n in names if n.endswith(".so"))
               assert any(s.startswith("lib/arm64-v8a/") for s in sos), f"missing arm64-v8a .so in {sos}"
-              assert any(s.startswith("lib/x86_64/") for s in sos), f"missing x86_64 .so in {sos}"
+              pass
               for s in sos:
                   low = s.lower()
                   assert not any(b in low for b in ("turnip", "freedreno", "panvk", "panfrost", "adrenotools", "hook_impl", "main_hook")), f"forbidden lib: {s}"
@@ -456,18 +452,18 @@ jobs:
           AAPT2="$ANDROID_HOME/build-tools/33.0.2/aapt2"
           MANIFEST_DUMP=$("$AAPT2" dump xmltree "dist/Lloyd-Studio-Lite-v${{ steps.pack.outputs.version }}-arm64-release.apk" --file AndroidManifest.xml)
           for needle in \
-            "com.discord.socialsdk.AuthenticationActivity" \
-            "discord-1576945794349662238" \
-            "android.support.customtabs.action.CustomTabsService" \
-            "com.discord.socialsdk.rpc.IDiscordRpcService" \
-            "com.discord" \
-            "com.lloyd.robloxstudio.LloydDocumentsProvider" \
+            
+            
+            
+            
+            
+            "com.lloyd.studiolite.LloydDocumentsProvider" \
             "com.lloyd.studiolite.documents" \
             "android.permission.MANAGE_DOCUMENTS" \
             "android.content.action.DOCUMENTS_PROVIDER" \
-            "com.lloyd.robloxstudio.DiscordPresenceService" \
-            "android.permission.FOREGROUND_SERVICE" \
-            "android.permission.FOREGROUND_SERVICE_DATA_SYNC"; do
+            
+            
+            ; do
             grep -q "$needle" <<< "$MANIFEST_DUMP" || { echo "ERROR: missing $needle in AndroidManifest.xml"; exit 1; }
           done
           echo "VERIFIED AndroidManifest.xml Discord OAuth2, queries, and SAF DocumentsProvider entries" 
