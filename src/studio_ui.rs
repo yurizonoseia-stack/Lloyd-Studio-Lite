@@ -252,8 +252,8 @@ pub const FILE: &[M] = &[
     S,
     I("Open Auto Saves", "", "auto_saves"),
     S,
-    I("About Lloyd Studio", "", "about"),
-    I("Restart Lloyd Studio", "", "restart"),
+    I("About Lloyd Studio Lite", "", "about"),
+    I("Restart Lloyd Studio Lite", "", "restart"),
     S,
     I("Exit", "", "exit"),
 ];

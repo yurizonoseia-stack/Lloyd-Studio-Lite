@@ -5344,7 +5344,7 @@ impl RustudioApp {
                         ui.add_space(8.0);
                         ui.label(
                             egui::RichText::new(
-                                "Show your friends what you're building in Lloyd Studio on your Discord profile (e.g. \"Editing Baseplate\"). You can change this anytime in Studio Settings → Interface.",
+                                "Show your friends what you're building in Lloyd Studio Lite on your Discord profile (e.g. \"Editing Baseplate\"). You can change this anytime in Studio Settings → Interface.",
                             )
                             .size(12.5)
                             .color(theme::current().text_dim),
@@ -5896,7 +5896,7 @@ impl RustudioApp {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         crate::icons::logo(ui, 18.0);
                         ui.label(
-                            RichText::new("Lloyd Studio")
+                            RichText::new("Lloyd Studio Lite")
                                 .size(14.0)
                                 .strong()
                                 .color(theme::current().text),
