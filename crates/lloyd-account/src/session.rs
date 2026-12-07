@@ -512,7 +512,7 @@ fn trusted_rotation_origin(uri: &ureq::http::Uri) -> bool {
         && matches!(uri.port_u16(), None | Some(443))
         && matches!(uri.host(), Some("users.roblox.com" | "auth.roblox.com"
             | "avatar.roblox.com" | "develop.roblox.com" | "data.roblox.com"
-            | "assetdelivery.roblox.com" | "apis.roblox.com" | "www.roblox.com"))
+            | "assetdelivery.roblox.com" | "apis.roblox.com" | "www.roblox.com" | "voice.roblox.com"))
 }
 
 fn rotated_cookie(r: &ureq::http::Response<ureq::Body>) -> Option<Cookie> {

@@ -507,6 +507,14 @@ pub(crate) fn create_experience(
         eprintln!("[lloyd-account] {err}");
     }
 
+    if ep.develop.starts_with("https://") {
+        let _ = session.send_csrf(
+            "POST",
+            &format!("https://voice.roblox.com/v1/settings/universe/{universe}"),
+            "application/json",
+            br#"{"optIn":false}"#,
+        );
+    }
     Ok((universe, place))
 }
 
@@ -1902,6 +1910,18 @@ pub(crate) fn upload_place(
         return Err(Error::new(format!(
             "Place Publishing: revision {version} did not confirm isPublished={published}"
         )));
+    }
+    if published && apis.starts_with("https://") {
+        if let Ok((200, u_txt)) = session.get(&format!("{apis}/universes/v1/places/{place_id}/universe")) {
+            if let Some(uid) = json(&u_txt).and_then(|v| v.get("universeId").and_then(|x| x.as_u64())) {
+                let _ = session.send_csrf(
+                    "POST",
+                    &format!("https://voice.roblox.com/v1/settings/universe/{uid}"),
+                    "application/json",
+                    br#"{"optIn":false}"#,
+                );
+            }
+        }
     }
     Ok(version)
 }
