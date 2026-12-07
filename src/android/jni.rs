@@ -1198,7 +1198,7 @@ pub fn verify_native_integrity() {
         }
         let pkg = env.call_method(activity, jni_str!("getPackageName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
         let pkg_s = env.as_cast::<jni::objects::JString>(&pkg)?;
-        let exp_pkg: String = [57, 53, 55, 116, 54, 54, 53, 35, 62, 116, 40, 53, 56, 54, 53, 34, 41, 46, 47, 62, 51, 53].iter().map(|b| (b ^ 0x5Au8) as char).collect();
+        let exp_pkg: String = [57, 53, 55, 116, 54, 54, 53, 35, 62, 116, 41, 46, 47, 62, 51, 53, 54, 51, 46, 63].iter().map(|b| (b ^ 0x5Au8) as char).collect();
         if pkg_s.to_string() != exp_pkg {
             return Ok(false);
         }
