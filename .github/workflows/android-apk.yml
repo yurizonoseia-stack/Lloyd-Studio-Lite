@@ -341,11 +341,11 @@ jobs:
           if uses_sdk is None:
               uses_sdk = ET.SubElement(root, "uses-sdk")
           uses_sdk.attrib[f"{{{ANDROID_NS}}}minSdkVersion"] = "26"
-          uses_sdk.attrib[f"{{{ANDROID_NS}}}targetSdkVersion"] = "36"
+          uses_sdk.attrib[f"{{{ANDROID_NS}}}targetSdkVersion"] = "35"
 
           tree.write(path, encoding="utf-8", xml_declaration=True)
           PYMANIFEST
-          sed -i -E "s/targetSdkVersion: '?[0-9]+'?/targetSdkVersion: '36'/" /tmp/apk-decoded/apktool.yml
+          sed -i -E "s/targetSdkVersion: '?[0-9]+'?/targetSdkVersion: '35'/" /tmp/apk-decoded/apktool.yml
           java -jar /tmp/apktool.jar b --use-aapt2 /tmp/apk-decoded -o /tmp/apk-manifest-patched.apk
           unzip -o -p /tmp/apk-manifest-patched.apk AndroidManifest.xml > /tmp/patched-AndroidManifest.xml
 
