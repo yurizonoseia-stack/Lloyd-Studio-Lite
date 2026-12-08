@@ -1,25 +1,25 @@
 <p align="center">
-  <img src="assets/icons/rustudio-256.png" width="128" alt="rustudio icon">
+  <img src="assets/icons/lloyd-256.png" width="128" alt="lloyd icon">
 </p>
 
 <h1 align="center">Roblox Studio Lloyd</h1>
 
 <p align="center">
-  <a href="https://discord.gg/8EX6cpgsRx"><img src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the rustudio Discord"></a>
+  <a href="https://discord.gg/8EX6cpgsRx"><img src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the lloyd Discord"></a>
 </p>
 
-> Thanks to https://github.com/rippelz/ for his awesome re work in Pc. please check out his repo and support him too, He is bringing it to iOS https://github.com/rustudio-org/rustudio/
+> Thanks to https://github.com/rippelz/ for his awesome re work in Pc. please check out his repo and support him too, He is bringing it to iOS https://github.com/lloyd-org/lloyd/
 
-**Roblox Studio Lloyd** is a native Android Roblox Studio-style editor, written in Rust and based on the Rustudio Android source project. Open, edit and save
+**Roblox Studio Lloyd** is a native Android Roblox Studio-style editor, written in Rust and based on the Lloyd Studio Lite Android source project. Open, edit and save
 Roblox places, press Play and run them with real Luau, physics, characters,
 touch controls, and GUIs, directly on your Android device.
 
 
-Rustudio is very much a beta/prototype on Android, but provides a portable Roblox Studio experience in your pocket.
+Lloyd Studio Lite is very much a beta/prototype on Android, but provides a portable Roblox Studio experience in your pocket.
 
-![Editing a place in rustudio on Android](docs/images/android-editor.jpg)
+![Editing a place in lloyd on Android](docs/images/android-editor.jpg)
 
-![Playing a test place in rustudio](docs/images/play.png)
+![Playing a test place in lloyd](docs/images/play.png)
 
 > Contributions are super welcome — **please read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing** so your PR follows our architecture, mobile rules, and test checklist. Come hang out, ask for help or report bugs on the [Discord](https://discord.gg/8EX6cpgsRx).
 
@@ -38,16 +38,16 @@ Rustudio is very much a beta/prototype on Android, but provides a portable Roblo
 
 ## Download & Install
 
-Prebuilt APKs (`arm64-v8a` for physical devices, `x86_64` for emulators) are available on the [Releases page](https://github.com/GoyDevv/Rustudio-Android/releases).
+Prebuilt APKs (`arm64-v8a` for physical devices, `x86_64` for emulators) are available on the [Releases page](https://github.com/yurizonoseia-stack/Lloyd-Studio-Lite/releases).
 
 ### Installing the APK
 
-- **On Device:** Download `rustudio-android-arm64-v8a.apk` to your phone or tablet and open it to install.
+- **On Device:** Download `lloyd-android-arm64-v8a.apk` to your phone or tablet and open it to install.
 - **Via ADB:**
   ```bash
-  adb install rustudio-android-arm64-v8a.apk
+  adb install lloyd-android-arm64-v8a.apk
   ```
-- For Android emulators on PC, install `rustudio-android-x86_64.apk`.
+- For Android emulators on PC, install `lloyd-android-x86_64.apk`.
 
 
 ### Building from Source
@@ -62,7 +62,7 @@ rustup target add aarch64-linux-android
 cargo install xbuild
 
 # Build release APK
-CARGO_PROFILE_RELEASE_LTO=thin x build -p rustudio-android --platform android --arch arm64 --format apk --release
+CARGO_PROFILE_RELEASE_LTO=thin x build -p lloyd-android --platform android --arch arm64 --format apk --release
 ```
 
 Detailed instructions for Android NDK/SDK setup, touch input architecture, and device debugging can be found in [docs/ANDROID.md](docs/ANDROID.md).
@@ -76,7 +76,7 @@ Detailed instructions for Android NDK/SDK setup, touch input architecture, and d
 
 ## Signing in
 
-Everything works signed out. To open your cloud places or load private assets, sign in with your Roblox session: tap the account button at the top right and choose **Sign in with your browser** (rustudio displays a code that you confirm on roblox.com in your mobile browser) or supply a `.ROBLOSECURITY` cookie. Details are in [docs/AUTH.md](docs/AUTH.md).
+Everything works signed out. To open your cloud places or load private assets, sign in with your Roblox session: tap the account button at the top right and choose **Sign in with your browser** (lloyd displays a code that you confirm on roblox.com in your mobile browser) or supply a `.ROBLOSECURITY` cookie. Details are in [docs/AUTH.md](docs/AUTH.md).
 
 ## Credits & Acknowledgements
 
@@ -101,10 +101,10 @@ We strictly respect Roblox's Terms of Use and **do not tolerate** rule-breaking,
 
 ## Not affiliated with Roblox
 
-rustudio is an independent project. It is not made, endorsed or supported by Roblox Corporation. "Roblox" and "Roblox Studio" are trademarks of Roblox Corporation.
+lloyd is an independent project. It is not made, endorsed or supported by Roblox Corporation. "Roblox" and "Roblox Studio" are trademarks of Roblox Corporation.
 
 This repository doesn't redistribute Roblox Studio or its content. Studio's built-in content (fonts, textures, avatar parts, `ReflectionMetadata.xml`) is downloaded from Roblox's CDN on first launch and is never redistributed here.
 
 ## License
 
-GNU General Public License v3.0 or later (`GPL-3.0-or-later`, see [LICENSE](LICENSE)), with a GPLv3 Section 7 linking exception for the optional Discord Social SDK. **Rustudio-Android is not dual-licensed under MIT**: all Rustudio-Android modifications, Android port code, and distributed builds are governed strictly by `GPL-3.0-or-later`. [LICENSE-MIT](LICENSE-MIT) is retained solely to satisfy the original upstream MIT copyright and permission notice requirement for the pre-fork baseline; vendored crates in `vendor/` keep their own licenses.
+GNU General Public License v3.0 or later (`GPL-3.0-or-later`, see [LICENSE](LICENSE)), with a GPLv3 Section 7 linking exception for the optional Discord Social SDK. **Lloyd Studio Lite-Android is not dual-licensed under MIT**: all Lloyd Studio Lite-Android modifications, Android port code, and distributed builds are governed strictly by `GPL-3.0-or-later`. [LICENSE-MIT](LICENSE-MIT) is retained solely to satisfy the original upstream MIT copyright and permission notice requirement for the pre-fork baseline; vendored crates in `vendor/` keep their own licenses.
